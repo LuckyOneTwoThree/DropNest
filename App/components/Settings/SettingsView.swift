@@ -96,7 +96,8 @@ private extension View {
 struct GeneralSettings: View {
     @State private var screens: [(uuid: String, name: String)] = NSScreen.screens.compactMap { screen in
         guard let uuid = screen.displayUUID else { return nil }
-        return (uuid, screen.localizedName)
+        let suffix = screen.hasHardwareNotch ? " (Notch)" : ""
+        return (uuid, "\(screen.localizedName)\(suffix)")
     }
     @EnvironmentObject var vm: NotchViewModel
     @ObservedObject var coordinator = NotchViewCoordinator.shared
@@ -108,6 +109,7 @@ struct GeneralSettings: View {
     @Default(.nonNotchHeightMode) var nonNotchHeightMode
     @Default(.notchHeight) var notchHeight
     @Default(.notchHeightMode) var notchHeightMode
+    @Default(.hideNotchOnExternalDisplays) var hideNotchOnExternalDisplays
     @Default(.showOnAllDisplays) var showOnAllDisplays
     @Default(.automaticallySwitchDisplay) var automaticallySwitchDisplay
     @Default(.enableGestures) var enableGestures
@@ -132,6 +134,14 @@ struct GeneralSettings: View {
                 }
                 .tint(.effectiveAccent)
                 LaunchAtLogin.Toggle(String(localized: "Launch at Login", locale: LanguageManager.shared.currentLocale))
+                Defaults.Toggle(key: .hideNotchOnExternalDisplays) {
+                    Text("Hide Notch on External Displays")
+                }
+                .onChange(of: hideNotchOnExternalDisplays) {
+                    NotificationCenter.default.post(
+                        name: Notification.Name.hideNotchOnExternalDisplaysChanged, object: nil)
+                }
+                .tint(.effectiveAccent)
                 Defaults.Toggle(key: .showOnAllDisplays) {
                     Text("Show on All Displays")
                 }
@@ -147,7 +157,8 @@ struct GeneralSettings: View {
                 .onChange(of: NSScreen.screens) {
                     screens = NSScreen.screens.compactMap { screen in
                         guard let uuid = screen.displayUUID else { return nil }
-                        return (uuid, screen.localizedName)
+                        let suffix = screen.hasHardwareNotch ? " (Notch)" : ""
+                        return (uuid, "\(screen.localizedName)\(suffix)")
                     }
                 }
                 .disabled(showOnAllDisplays)

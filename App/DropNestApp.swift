@@ -194,17 +194,19 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         // 构建多屏刘海热区字典：UUID -> notchRegion
         var regions: [String: CGRect] = [:]
         if Defaults[.showOnAllDisplays] {
-            for screen in NSScreen.screens {
+            let targetScreens: [NSScreen] = Defaults[.hideNotchOnExternalDisplays]
+                ? NSScreen.screens.filter { $0.hasHardwareNotch || $0.isBuiltIn }
+                : NSScreen.screens
+            for screen in targetScreens {
                 if let uuid = screen.displayUUID {
                     regions[uuid] = notchRegion(for: screen)
                 }
             }
         } else {
-            let preferredScreen: NSScreen? = window?.screen
-                ?? NSScreen.screen(withUUID: coordinator.selectedScreenUUID)
-                ?? NSScreen.main
-            if let screen = preferredScreen, let uuid = screen.displayUUID {
-                regions[uuid] = notchRegion(for: screen)
+            if let target = resolveTargetScreen(), let uuid = target.displayUUID {
+                if let win = window, win.isVisible, win.alphaValue > 0 {
+                    regions[uuid] = notchRegion(for: target)
+                }
             }
         }
 
@@ -327,12 +329,56 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         }
 
         let screenFrame = screen.frame
-        window.setFrameOrigin(
-            NSPoint(
-                x: screenFrame.origin.x + (screenFrame.width / 2) - window.frame.width / 2,
-                y: screenFrame.origin.y + screenFrame.height - window.frame.height
-            ))
+        let targetFrame = NSRect(
+            x: screenFrame.origin.x + (screenFrame.width / 2) - window.frame.width / 2,
+            y: screenFrame.origin.y + screenFrame.height - window.frame.height,
+            width: window.frame.width,
+            height: window.frame.height
+        )
+        window.setFrame(targetFrame, display: true)
+        window.orderFrontRegardless()
         window.alphaValue = 1
+    }
+
+    /// 解析当前应该展示刘海的目标屏幕
+    @MainActor
+    private func resolveTargetScreen() -> NSScreen? {
+        let allScreens = NSScreen.screens
+        guard !allScreens.isEmpty else { return nil }
+
+        if Defaults[.hideNotchOnExternalDisplays] {
+            // 1. 若存在硬件物理刘海屏，始终锁定物理刘海屏（无论当前激活屏是哪块）
+            if let hardwareNotchScreen = allScreens.first(where: { $0.hasHardwareNotch }) {
+                coordinator.selectedScreenUUID = hardwareNotchScreen.displayUUID ?? ""
+                return hardwareNotchScreen
+            }
+
+            // 2. 若存在内置屏（无刘海旧机型），使用内置屏
+            if let builtInScreen = allScreens.first(where: { $0.isBuiltIn }) {
+                coordinator.selectedScreenUUID = builtInScreen.displayUUID ?? ""
+                return builtInScreen
+            }
+
+            // 3. 所有屏幕均为外接屏幕（如合盖模式，或 Mac mini / Studio 外接屏）：
+            // 根据 hideNotchOnExternalDisplays 策略，不显示假刘海
+            return nil
+        } else {
+            // 用户未开启外接屏隐藏刘海：按首选屏/自动切屏逻辑
+            if let preferredUUID = coordinator.preferredScreenUUID,
+               let preferredScreen = NSScreen.screen(withUUID: preferredUUID) {
+                coordinator.selectedScreenUUID = preferredUUID
+                return preferredScreen
+            } else if Defaults[.automaticallySwitchDisplay],
+                      let mainScreen = NSScreen.main,
+                      let mainUUID = mainScreen.displayUUID {
+                coordinator.selectedScreenUUID = mainUUID
+                return mainScreen
+            } else if let firstScreen = allScreens.first {
+                coordinator.selectedScreenUUID = firstScreen.displayUUID ?? ""
+                return firstScreen
+            }
+            return nil
+        }
     }
 
     // MARK: - 单实例保护
@@ -439,6 +485,17 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             }
         })
 
+        notificationObservers.append(NotificationCenter.default.addObserver(
+            forName: Notification.Name.hideNotchOnExternalDisplaysChanged, object: nil, queue: nil
+        ) { [weak self] _ in
+            Task { @MainActor in
+                guard let self = self else { return }
+                self.cleanupWindows(shouldInvert: true)
+                self.adjustWindowPosition(changeAlpha: true)
+                self.setupDragDetectors()
+            }
+        })
+
         // Use closure-based observers for DistributedNotificationCenter and keep tokens for removal
         screenLockedObserver = DistributedNotificationCenter.default().addObserver(
             forName: NSNotification.Name(rawValue: "com.apple.screenIsLocked"),
@@ -457,11 +514,13 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         }
 
         if !Defaults[.showOnAllDisplays] {
-            let viewModel = self.vm
-            let window = createNotchWindow(
-                for: NSScreen.main ?? NSScreen.screens.first!, with: viewModel)
-            self.window = window
-            adjustWindowPosition(changeAlpha: true)
+            let targetScreen = resolveTargetScreen()
+            if let selectedScreen = targetScreen {
+                let viewModel = self.vm
+                let window = createNotchWindow(for: selectedScreen, with: viewModel)
+                self.window = window
+                adjustWindowPosition(changeAlpha: true)
+            }
         } else {
             adjustWindowPosition(changeAlpha: true)
         }
@@ -494,6 +553,9 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     @objc func screenConfigurationDidChange() {
+        // 同步刷新 NSScreenUUIDCache，确保后续查表获取的是最新分辨率与布局坐标
+        NSScreenUUIDCache.shared.refreshSynchronously()
+
         let currentScreens = NSScreen.screens
 
         // 用 NSStringFromRect 把 NSRect 转成 String 再入 Set：CGRect 的 Hashable
@@ -511,17 +573,20 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             // 类已 @MainActor，didChangeScreenParametersNotification 也在主线程投递，
             // 直接同步清理即可，无需再 dispatch 到主线程。
             cleanupWindows()
-            adjustWindowPosition()
+            adjustWindowPosition(changeAlpha: true)
             setupDragDetectors()
         }
     }
 
     @objc func adjustWindowPosition(changeAlpha: Bool = false) {
         if Defaults[.showOnAllDisplays] {
-            let currentScreenUUIDs = Set(NSScreen.screens.compactMap { $0.displayUUID })
+            let targetScreens: [NSScreen] = Defaults[.hideNotchOnExternalDisplays]
+                ? NSScreen.screens.filter { $0.hasHardwareNotch || $0.isBuiltIn }
+                : NSScreen.screens
+            let targetScreenUUIDs = Set(targetScreens.compactMap { $0.displayUUID })
 
-            // Remove windows for screens that no longer exist
-            for uuid in windows.keys where !currentScreenUUIDs.contains(uuid) {
+            // Remove windows for screens that should not show notch or no longer exist
+            for uuid in windows.keys where !targetScreenUUIDs.contains(uuid) {
                 if let window = windows[uuid] {
                     window.close()
                     NotchSpaceManager.shared.notchSpace.windows.remove(window)
@@ -530,8 +595,8 @@ class AppDelegate: NSObject, NSApplicationDelegate {
                 }
             }
 
-            // Create or update windows for all screens
-            for screen in NSScreen.screens {
+            // Create or update windows for target screens
+            for screen in targetScreens {
                 guard let uuid = screen.displayUUID else { continue }
 
                 if windows[uuid] == nil {
@@ -543,6 +608,10 @@ class AppDelegate: NSObject, NSApplicationDelegate {
                 }
 
                 if let window = windows[uuid], let viewModel = viewModels[uuid] {
+                    viewModel.screenUUID = uuid
+                    viewModel.notchSize = getClosedNotchSize(screenUUID: uuid)
+                    viewModel.closedNotchSize = viewModel.notchSize
+
                     positionWindow(window, on: screen, changeAlpha: changeAlpha)
 
                     if viewModel.notchState == .closed {
@@ -551,24 +620,18 @@ class AppDelegate: NSObject, NSApplicationDelegate {
                 }
             }
         } else {
-            let selectedScreen: NSScreen
-
-            if let preferredScreen = NSScreen.screen(withUUID: coordinator.preferredScreenUUID ?? "") {
-                coordinator.selectedScreenUUID = coordinator.preferredScreenUUID ?? ""
-                selectedScreen = preferredScreen
-            } else if Defaults[.automaticallySwitchDisplay], let mainScreen = NSScreen.main,
-                      let mainUUID = mainScreen.displayUUID {
-                coordinator.selectedScreenUUID = mainUUID
-                selectedScreen = mainScreen
-            } else {
+            guard let selectedScreen = resolveTargetScreen() else {
+                // 没有符合条件的刘海屏（如合盖外接显示器），优雅隐藏窗口
                 if let window = window {
                     window.alphaValue = 0
+                    window.orderOut(nil)
                 }
                 return
             }
 
             vm.screenUUID = selectedScreen.displayUUID
             vm.notchSize = getClosedNotchSize(screenUUID: selectedScreen.displayUUID)
+            vm.closedNotchSize = vm.notchSize
 
             if window == nil {
                 window = createNotchWindow(for: selectedScreen, with: vm)
@@ -607,4 +670,5 @@ extension Notification.Name {
     static let showOnAllDisplaysChanged = Notification.Name("showOnAllDisplaysChanged")
     static let automaticallySwitchDisplayChanged = Notification.Name("automaticallySwitchDisplayChanged")
     static let expandedDragDetectionChanged = Notification.Name("expandedDragDetectionChanged")
+    static let hideNotchOnExternalDisplaysChanged = Notification.Name("hideNotchOnExternalDisplaysChanged")
 }

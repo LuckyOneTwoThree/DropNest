@@ -25,17 +25,17 @@ enum MusicPlayerImageSizes {
 }
 
 @MainActor func getScreenFrame(_ screenUUID: String? = nil) -> CGRect? {
-    var selectedScreen = NSScreen.main
+    var selectedScreen: NSScreen? = nil
 
     if let uuid = screenUUID {
         selectedScreen = NSScreen.screen(withUUID: uuid)
     }
     
-    if let screen = selectedScreen {
-        return screen.frame
+    if selectedScreen == nil {
+        selectedScreen = NSScreen.defaultNotchScreen ?? NSScreen.main
     }
     
-    return nil
+    return selectedScreen?.frame
 }
 
 @MainActor func getClosedNotchSize(screenUUID: String? = nil) -> CGSize {
@@ -43,10 +43,14 @@ enum MusicPlayerImageSizes {
     var notchHeight: CGFloat = Defaults[.nonNotchHeight]
     var notchWidth: CGFloat = 185
 
-    var selectedScreen = NSScreen.main
+    var selectedScreen: NSScreen? = nil
 
     if let uuid = screenUUID {
         selectedScreen = NSScreen.screen(withUUID: uuid)
+    }
+
+    if selectedScreen == nil {
+        selectedScreen = NSScreen.defaultNotchScreen ?? NSScreen.main
     }
 
     // Check if the screen is available

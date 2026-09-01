@@ -31,6 +31,29 @@ extension NSScreen {
         return CGDirectDisplayID(number.uint32Value)
     }
     
+    /// 当前屏幕是否具备物理硬件刘海（MacBook Pro / MacBook Air 刘海屏）
+    var hasHardwareNotch: Bool {
+        return safeAreaInsets.top > 0
+    }
+
+    /// 当前屏幕是否为内置屏幕（MacBook 自带显示屏）
+    var isBuiltIn: Bool {
+        return CGDisplayIsBuiltin(displayID) != 0
+    }
+
+    /// 当前屏幕是否为外接显示器
+    var isExternal: Bool {
+        return CGDisplayIsBuiltin(displayID) == 0
+    }
+
+    /// 智能寻找最合适的刘海屏幕（优先物理硬件刘海屏 -> 其次内置屏 -> 再次主屏幕）
+    @MainActor static var defaultNotchScreen: NSScreen? {
+        return NSScreen.screens.first(where: { $0.hasHardwareNotch })
+            ?? NSScreen.screens.first(where: { $0.isBuiltIn })
+            ?? NSScreen.main
+            ?? NSScreen.screens.first
+    }
+
     /// Find a screen by its UUID
     @MainActor static func screen(withUUID uuid: String) -> NSScreen? {
         return NSScreenUUIDCache.shared.screen(forUUID: uuid)
@@ -70,13 +93,19 @@ final class NSScreenUUIDCache {
             object: nil,
             queue: .main
         ) { [weak self] _ in
-            // observer 闭包是 nonisolated 上下文（即使 queue: .main），
-            // 调用 @MainActor 方法需用 Task hop（参照 DropNestApp 中 observer 范式）
-            Task { @MainActor in self?.rebuildCache() }
+            // didChangeScreenParametersNotification 投递在主线程，同步刷新缓存
+            MainActor.assumeIsolated {
+                self?.rebuildCache()
+            }
         }
     }
     
-    private func rebuildCache() {
+    /// 同步刷新屏幕缓存
+    func refreshSynchronously() {
+        rebuildCache()
+    }
+    
+    func rebuildCache() {
         var newCache: [String: NSScreen] = [:]
         
         for screen in NSScreen.screens {
@@ -89,10 +118,23 @@ final class NSScreenUUIDCache {
     }
     
     func screen(forUUID uuid: String) -> NSScreen? {
-        return cache[uuid]
+        if let cached = cache[uuid] {
+            return cached
+        }
+        // Fallback: 如果缓存中未找到，重新扫描 NSScreen.screens，避免瞬态丢失
+        for screen in NSScreen.screens {
+            if screen.displayUUID == uuid {
+                cache[uuid] = screen
+                return screen
+            }
+        }
+        return nil
     }
     
     var allScreens: [String: NSScreen] {
+        if cache.isEmpty && !NSScreen.screens.isEmpty {
+            rebuildCache()
+        }
         return cache
     }
 }

@@ -92,6 +92,8 @@ extension Defaults.Keys {
     static let menubarIcon = Key<Bool>("menubarIcon", default: true)
     static let showOnAllDisplays = Key<Bool>("showOnAllDisplays", default: false)
     static let automaticallySwitchDisplay = Key<Bool>("automaticallySwitchDisplay", default: true)
+    /// 外接显示器不显示刘海（默认 true：只在物理刘海屏显示，外接屏不出现假刘海）
+    static let hideNotchOnExternalDisplays = Key<Bool>("hideNotchOnExternalDisplays", default: true)
     static let releaseName = Key<String>("releaseName", default: "DropNest 🪺")
 
     // MARK: Behavior
