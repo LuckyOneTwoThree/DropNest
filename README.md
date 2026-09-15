@@ -17,7 +17,7 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-blue" alt="License"></a>
   <img src="https://img.shields.io/badge/platform-macOS%2014%2B-black" alt="Platform">
   <img src="https://img.shields.io/badge/Swift-5.0-FA7343" alt="Swift">
-  <img src="https://img.shields.io/badge/version-1.0-green" alt="Version">
+  <img src="https://img.shields.io/badge/version-1.1.1-green" alt="Version">
   <a href="https://github.com/LuckyOneTwoThree/DropNest/actions"><img src="https://github.com/LuckyOneTwoThree/DropNest/actions/workflows/build.yml/badge.svg" alt="Build"></a>
 </p>
 
