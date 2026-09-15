@@ -32,6 +32,18 @@ struct DropNestApp: App {
     }
 }
 
+private func displayReconfigurationCallback(
+    display: CGDirectDisplayID,
+    flags: CGDisplayChangeSummaryFlags,
+    userInfo: UnsafeMutableRawPointer?
+) {
+    if !flags.contains(.beginConfigurationFlag) {
+        DispatchQueue.main.async {
+            NotificationCenter.default.post(name: NSApplication.didChangeScreenParametersNotification, object: nil)
+        }
+    }
+}
+
 @MainActor
 class AppDelegate: NSObject, NSApplicationDelegate {
     var statusItem: NSStatusItem?
@@ -42,6 +54,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     @ObservedObject var coordinator = NotchViewCoordinator.shared
     var timer: Timer?
     var closeNotchTask: Task<Void, Never>?
+    private var screenReconfigTask: Task<Void, Never>?
     private var previousScreens: [NSScreen]?
     private var screenLockedObserver: Any?
     private var screenUnlockedObserver: Any?
@@ -85,6 +98,8 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         // 清理摇晃检测器采样与悬浮暂存巢群
         ShakeGestureDetector.shared.reset()
         FloatingNestManager.shared.cleanup()
+        CGDisplayRemoveReconfigurationCallback(displayReconfigurationCallback, nil)
+        screenReconfigTask?.cancel()
         cleanupDragDetectors()
         cleanupWindows()
     }
@@ -145,8 +160,9 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    private func cleanupWindows(shouldInvert: Bool = false) {
-        let shouldCleanupMulti = shouldInvert ? !Defaults[.showOnAllDisplays] : Defaults[.showOnAllDisplays]
+    private func cleanupWindows(shouldInvert: Bool = false, forceAll: Bool = false) {
+        let shouldCleanupMulti = forceAll || (shouldInvert ? !Defaults[.showOnAllDisplays] : Defaults[.showOnAllDisplays])
+        let shouldCleanupSingle = forceAll || (shouldInvert ? Defaults[.showOnAllDisplays] : !Defaults[.showOnAllDisplays])
 
         if shouldCleanupMulti {
             windows.values.forEach { window in
@@ -159,7 +175,9 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             }
             windows.removeAll()
             viewModels.removeAll()
-        } else if let window = window {
+        }
+
+        if shouldCleanupSingle, let window = window {
             window.close()
             NotchSpaceManager.shared.notchSpace.windows.remove(window)
             if let obs = windowObservers[window] {
@@ -330,10 +348,10 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 
         let screenFrame = screen.frame
         let targetFrame = NSRect(
-            x: screenFrame.origin.x + (screenFrame.width / 2) - window.frame.width / 2,
-            y: screenFrame.origin.y + screenFrame.height - window.frame.height,
-            width: window.frame.width,
-            height: window.frame.height
+            x: screenFrame.origin.x + (screenFrame.width - windowSize.width) / 2,
+            y: screenFrame.origin.y + screenFrame.height - windowSize.height,
+            width: windowSize.width,
+            height: windowSize.height
         )
         window.setFrame(targetFrame, display: true)
         window.orderFrontRegardless()
@@ -346,31 +364,48 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         let allScreens = NSScreen.screens
         guard !allScreens.isEmpty else { return nil }
 
+        // 1. 镜像模式（Mirroring）或单屏时：直接挂靠主显示器（NSScreen.main 或首屏）
+        if allScreens.first?.isMirrored == true || allScreens.count == 1 {
+            let target = NSScreen.main ?? allScreens.first!
+            coordinator.selectedScreenUUID = target.displayUUID ?? ""
+            return target
+        }
+
+        // 2. 若用户主动指定了首选屏幕，优先尊重首选屏幕
+        if let preferredUUID = coordinator.preferredScreenUUID,
+           let preferredScreen = NSScreen.screen(withUUID: preferredUUID) {
+            coordinator.selectedScreenUUID = preferredUUID
+            return preferredScreen
+        }
+
+        // 3. 合盖模式（Clamshell mode）或全外接屏环境（如 Mac mini / Studio），无内置/刘海屏可用：
+        // 必须回退到主显示器，避免窗口完全消失
+        let hasInternalOrNotch = allScreens.contains(where: { $0.hasHardwareNotch || $0.isBuiltIn })
+        if !hasInternalOrNotch {
+            let target = NSScreen.main ?? allScreens.first!
+            coordinator.selectedScreenUUID = target.displayUUID ?? ""
+            return target
+        }
+
         if Defaults[.hideNotchOnExternalDisplays] {
-            // 1. 若存在硬件物理刘海屏，始终锁定物理刘海屏（无论当前激活屏是哪块）
+            // 若存在硬件物理刘海屏，始终锁定物理刘海屏（无论当前激活屏是哪块）
             if let hardwareNotchScreen = allScreens.first(where: { $0.hasHardwareNotch }) {
                 coordinator.selectedScreenUUID = hardwareNotchScreen.displayUUID ?? ""
                 return hardwareNotchScreen
             }
 
-            // 2. 若存在内置屏（无刘海旧机型），使用内置屏
+            // 若存在内置屏（无刘海旧机型），使用内置屏
             if let builtInScreen = allScreens.first(where: { $0.isBuiltIn }) {
                 coordinator.selectedScreenUUID = builtInScreen.displayUUID ?? ""
                 return builtInScreen
             }
 
-            // 3. 所有屏幕均为外接屏幕（如合盖模式，或 Mac mini / Studio 外接屏）：
-            // 根据 hideNotchOnExternalDisplays 策略，不显示假刘海
             return nil
         } else {
-            // 用户未开启外接屏隐藏刘海：按首选屏/自动切屏逻辑
-            if let preferredUUID = coordinator.preferredScreenUUID,
-               let preferredScreen = NSScreen.screen(withUUID: preferredUUID) {
-                coordinator.selectedScreenUUID = preferredUUID
-                return preferredScreen
-            } else if Defaults[.automaticallySwitchDisplay],
-                      let mainScreen = NSScreen.main,
-                      let mainUUID = mainScreen.displayUUID {
+            // 用户未开启外接屏隐藏刘海：按自动切屏/主屏逻辑
+            if Defaults[.automaticallySwitchDisplay],
+               let mainScreen = NSScreen.main,
+               let mainUUID = mainScreen.displayUUID {
                 coordinator.selectedScreenUUID = mainUUID
                 return mainScreen
             } else if let firstScreen = allScreens.first {
@@ -437,6 +472,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             name: NSApplication.didChangeScreenParametersNotification,
             object: nil
         )
+        CGDisplayRegisterReconfigurationCallback(displayReconfigurationCallback, nil)
 
         notificationObservers.append(NotificationCenter.default.addObserver(
             forName: Notification.Name.selectedScreenChanged, object: nil, queue: nil
@@ -490,7 +526,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         ) { [weak self] _ in
             Task { @MainActor in
                 guard let self = self else { return }
-                self.cleanupWindows(shouldInvert: true)
+                self.cleanupWindows(forceAll: true)
                 self.adjustWindowPosition(changeAlpha: true)
                 self.setupDragDetectors()
             }
@@ -553,28 +589,25 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     @objc func screenConfigurationDidChange() {
-        // 同步刷新 NSScreenUUIDCache，确保后续查表获取的是最新分辨率与布局坐标
-        NSScreenUUIDCache.shared.refreshSynchronously()
+        screenReconfigTask?.cancel()
+        screenReconfigTask = Task { @MainActor in
+            // 等待 100ms 避开连续显示器模式变更抖动，让 macOS CoreGraphics 和 AppKit 布局完全就绪
+            try? await Task.sleep(for: .milliseconds(100))
+            guard !Task.isCancelled else { return }
 
-        let currentScreens = NSScreen.screens
+            NSScreenUUIDCache.shared.refreshSynchronously()
+            self.previousScreens = NSScreen.screens
 
-        // 用 NSStringFromRect 把 NSRect 转成 String 再入 Set：CGRect 的 Hashable
-        // conformance 仅 macOS 15.0+ 可用，直接 Set<CGRect> 会触发版本可用性警告。
-        let screensChanged =
-            currentScreens.count != previousScreens?.count
-            || Set(currentScreens.compactMap { $0.displayUUID })
-                != Set(previousScreens?.compactMap { $0.displayUUID } ?? [])
-            || Set(currentScreens.map { NSStringFromRect($0.frame) })
-                != Set((previousScreens?.map { NSStringFromRect($0.frame) }) ?? [])
+            // 彻底销毁旧窗口和 SkyLight space，重新初始化目标屏幕窗口
+            self.cleanupWindows(forceAll: true)
+            self.adjustWindowPosition(changeAlpha: true)
+            self.setupDragDetectors()
 
-        previousScreens = currentScreens
-
-        if screensChanged {
-            // 类已 @MainActor，didChangeScreenParametersNotification 也在主线程投递，
-            // 直接同步清理即可，无需再 dispatch 到主线程。
-            cleanupWindows()
-            adjustWindowPosition(changeAlpha: true)
-            setupDragDetectors()
+            // 200ms 后进行二次校验校准，防止部分外接显示器握手唤醒慢导致首帧高度不对
+            try? await Task.sleep(for: .milliseconds(200))
+            guard !Task.isCancelled else { return }
+            self.adjustWindowPosition(changeAlpha: false)
+            self.setupDragDetectors()
         }
     }
 

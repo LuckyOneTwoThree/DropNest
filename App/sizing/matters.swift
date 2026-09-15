@@ -75,7 +75,8 @@ enum MusicPlayerImageSizes {
             // This is a display WITHOUT a notch - use non-notch height settings
             notchHeight = Defaults[.nonNotchHeight]
             if Defaults[.nonNotchHeightMode] == .matchMenuBar {
-                notchHeight = screen.frame.maxY - screen.visibleFrame.maxY
+                let menuBarDiff = screen.frame.maxY - screen.visibleFrame.maxY
+                notchHeight = menuBarDiff > 0 ? menuBarDiff : Defaults[.nonNotchHeight]
             }
         }
     }

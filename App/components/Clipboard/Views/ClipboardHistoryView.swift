@@ -99,7 +99,7 @@ struct ClipboardHistoryView: View {
             .foregroundStyle(confirmClear ? .red : .red.opacity(0.85))
         }
         .buttonStyle(.plain)
-        .help("Clear all clipboard history")
+        .help(String(localized: "Clear all clipboard history", locale: LanguageManager.shared.currentLocale))
         .animation(.smooth(duration: 0.15), value: confirmClear)
     }
 
@@ -118,8 +118,14 @@ struct ClipboardHistoryView: View {
                             cvm.copyBack(item)
                         }
                         .contextMenu {
-                            Button(item.isPinned ? "Unpin" : "Pin") {
-                                store.togglePin(item)
+                            if item.isPinned {
+                                Button("Unpin") {
+                                    store.togglePin(item)
+                                }
+                            } else {
+                                Button("Pin") {
+                                    store.togglePin(item)
+                                }
                             }
                             let qlURLs = cvm.quickLookURLs(for: item)
                             if !qlURLs.isEmpty {
@@ -140,7 +146,7 @@ struct ClipboardHistoryView: View {
         }
     }
 
-    private func emptyState(icon: String, text: String, hint: String) -> some View {
+    private func emptyState(icon: String, text: LocalizedStringKey, hint: LocalizedStringKey) -> some View {
         VStack(spacing: 8) {
             Image(systemName: icon)
                 .symbolRenderingMode(.hierarchical)

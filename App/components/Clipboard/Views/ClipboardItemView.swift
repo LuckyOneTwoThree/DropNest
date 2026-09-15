@@ -82,7 +82,7 @@ struct ClipboardItemView: View {
                 if isCurrentClipboard {
                     Image(systemName: "checkmark.circle.fill")
                         .foregroundStyle(.green)
-                        .help("Current Clipboard Content")
+                        .help(String(localized: "Current Clipboard Content", locale: LanguageManager.shared.currentLocale))
                 }
             }
             .padding(.horizontal, 8)
@@ -142,7 +142,7 @@ struct ClipboardItemView: View {
                     .frame(width: 28, height: 28)
                     .clipped()
                     .clipShape(RoundedRectangle(cornerRadius: 5))
-                    .help("Click row to copy · Right click to preview image")
+                    .help(String(localized: "Click row to copy · Right click to preview image", locale: LanguageManager.shared.currentLocale))
             } else {
                 symbolThumb("photo")
             }

@@ -46,17 +46,38 @@ extension NSScreen {
         return CGDisplayIsBuiltin(displayID) == 0
     }
 
-    /// 智能寻找最合适的刘海屏幕（优先物理硬件刘海屏 -> 其次内置屏 -> 再次主屏幕）
-    @MainActor static var defaultNotchScreen: NSScreen? {
-        return NSScreen.screens.first(where: { $0.hasHardwareNotch })
-            ?? NSScreen.screens.first(where: { $0.isBuiltIn })
-            ?? NSScreen.main
-            ?? NSScreen.screens.first
+    /// 当前屏幕是否处于镜像模式（CGDisplayIsInMirrorSet）
+    var isMirrored: Bool {
+        return CGDisplayIsInMirrorSet(displayID) != 0
     }
 
-    /// Find a screen by its UUID
+    /// 当前屏幕是否为主镜像源（非副镜像显示器）
+    var isMirrorMaster: Bool {
+        guard isMirrored else { return false }
+        return CGDisplayMirrorsDisplay(displayID) == kCGNullDirectDisplayID
+    }
+
+    /// 智能寻找最合适的刘海屏幕：
+    /// 1. 若处于镜像模式或只有单个屏幕，必须展示在当前主逻辑屏幕上；
+    /// 2. 扩展模式下：优先物理硬件刘海屏 -> 其次内置屏 -> 再次主屏幕。
+    @MainActor static var defaultNotchScreen: NSScreen? {
+        let screens = NSScreen.screens
+        guard !screens.isEmpty else { return nil }
+
+        if screens.first?.isMirrored == true || screens.count == 1 {
+            return NSScreen.main ?? screens.first
+        }
+
+        return screens.first(where: { $0.hasHardwareNotch })
+            ?? screens.first(where: { $0.isBuiltIn })
+            ?? NSScreen.main
+            ?? screens.first
+    }
+
+    /// Find a screen by its UUID (always retrieves live NSScreen instance)
     @MainActor static func screen(withUUID uuid: String) -> NSScreen? {
-        return NSScreenUUIDCache.shared.screen(forUUID: uuid)
+        return NSScreen.screens.first(where: { $0.displayUUID == uuid })
+            ?? NSScreenUUIDCache.shared.screen(forUUID: uuid)
     }
     
     /// Get UUID to NSScreen mapping for all screens
@@ -118,23 +139,15 @@ final class NSScreenUUIDCache {
     }
     
     func screen(forUUID uuid: String) -> NSScreen? {
-        if let cached = cache[uuid] {
-            return cached
+        if let live = NSScreen.screens.first(where: { $0.displayUUID == uuid }) {
+            cache[uuid] = live
+            return live
         }
-        // Fallback: 如果缓存中未找到，重新扫描 NSScreen.screens，避免瞬态丢失
-        for screen in NSScreen.screens {
-            if screen.displayUUID == uuid {
-                cache[uuid] = screen
-                return screen
-            }
-        }
-        return nil
+        return cache[uuid]
     }
     
     var allScreens: [String: NSScreen] {
-        if cache.isEmpty && !NSScreen.screens.isEmpty {
-            rebuildCache()
-        }
+        rebuildCache()
         return cache
     }
 }

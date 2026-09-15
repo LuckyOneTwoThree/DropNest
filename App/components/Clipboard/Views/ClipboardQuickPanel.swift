@@ -180,10 +180,17 @@ private struct ClipboardQuickPanelRootView: View {
             Image(systemName: "magnifyingglass")
                 .font(.system(size: 12))
                 .foregroundStyle(.secondary)
-            Text(state.query.isEmpty ? "Type to filter · ↑↓ Select · ⏎ Copy" : state.query)
-                .font(.system(.callout, design: .rounded))
-                .foregroundStyle(state.query.isEmpty ? .secondary : .primary)
-                .frame(maxWidth: .infinity, alignment: .leading)
+            if state.query.isEmpty {
+                Text("Type to filter · ↑↓ Select · ⏎ Copy")
+                    .font(.system(.callout, design: .rounded))
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            } else {
+                Text(verbatim: state.query)
+                    .font(.system(.callout, design: .rounded))
+                    .foregroundStyle(.primary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 6)
