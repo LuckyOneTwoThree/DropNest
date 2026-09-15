@@ -54,7 +54,7 @@ extension NSScreen {
     /// 当前屏幕是否为主镜像源（非副镜像显示器）
     var isMirrorMaster: Bool {
         guard isMirrored else { return false }
-        return CGDisplayMirrorsDisplay(displayID) == kCGNullDirectDisplayID
+        return CGDisplayMirrorsDisplay(displayID) == 0
     }
 
     /// 智能寻找最合适的刘海屏幕：
