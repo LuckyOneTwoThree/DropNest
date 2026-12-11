@@ -64,31 +64,38 @@ enum Log {
 
     /// 开发期诊断信息，release 下默认不落盘。
     @inline(__always)
-    static func debug(_ category: LogCategory, _ message: @escaping @autoclosure () -> String) {
-        logger(category).debug("\(message(), privacy: .public)")
+    static func debug(_ category: LogCategory, _ message: @autoclosure () -> String) {
+        // 立即求值：non-escaping autoclosure 不能直接交给 Logger 的 escaping 插值；
+        // 求值成局部常量后捕获是安全的，调用点也无需写 self.。
+        let text = message()
+        logger(category).debug("\(text, privacy: .public)")
     }
 
     /// 正常流程中的关键节点。
     @inline(__always)
-    static func info(_ category: LogCategory, _ message: @escaping @autoclosure () -> String) {
-        logger(category).info("\(message(), privacy: .public)")
+    static func info(_ category: LogCategory, _ message: @autoclosure () -> String) {
+        let text = message()
+        logger(category).info("\(text, privacy: .public)")
     }
 
     /// 异常但可自愈（降级、重试成功、清理失败等）。
     @inline(__always)
-    static func notice(_ category: LogCategory, _ message: @escaping @autoclosure () -> String) {
-        logger(category).notice("\(message(), privacy: .public)")
+    static func notice(_ category: LogCategory, _ message: @autoclosure () -> String) {
+        let text = message()
+        logger(category).notice("\(text, privacy: .public)")
     }
 
     /// 操作失败（用户可见功能受影响，但不至于崩溃）。
     @inline(__always)
-    static func error(_ category: LogCategory, _ message: @escaping @autoclosure () -> String) {
-        logger(category).error("\(message(), privacy: .public)")
+    static func error(_ category: LogCategory, _ message: @autoclosure () -> String) {
+        let text = message()
+        logger(category).error("\(text, privacy: .public)")
     }
 
     /// 数据损坏、不变量被破坏等需要立刻关注的问题。
     @inline(__always)
-    static func fault(_ category: LogCategory, _ message: @escaping @autoclosure () -> String) {
-        logger(category).fault("\(message(), privacy: .public)")
+    static func fault(_ category: LogCategory, _ message: @autoclosure () -> String) {
+        let text = message()
+        logger(category).fault("\(text, privacy: .public)")
     }
 }
