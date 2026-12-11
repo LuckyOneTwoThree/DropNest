@@ -26,11 +26,7 @@ enum ClipboardFilter {
     /// File-promise types carry no real data until a drop happens — a copy
     /// consisting only of promises (e.g. dragging out of Finder's cut state
     /// edge cases) must not be recorded as if the file existed.
-    static let promiseOnlyTypes: [NSPasteboard.PasteboardType] = [
-        NSPasteboard.PasteboardType("com.apple.pasteboard.promised-file-url"),
-        NSPasteboard.PasteboardType("com.apple.pasteboard.promised-file-content"),
-        NSPasteboard.PasteboardType("NSFilesPromisePboardType")
-    ]
+    /// 判定方式见 `shouldCapture`：没有真实载荷类型即拒绝，无需逐个匹配 promise 类型。
 
     static func shouldCapture(_ pb: NSPasteboard, sourceAppBundleID: String?) -> Bool {
         // 1. Concealed / transient content — never record, never touch disk.

@@ -19,19 +19,24 @@ final class ShelfPersistenceService {
     private let decoder = JSONDecoder()
     private var saveTask: Task<Void, Never>?
 
-    private init() {
+    private convenience init() {
         let fm = FileManager.default
         let support = try? fm.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
         if support == nil {
-            print("⚠️ Shelf persistence: Application Support unavailable, falling back to temporary directory")
+            Log.notice(.shelf, "⚠️ Shelf persistence: Application Support unavailable, falling back to temporary directory")
         }
         let dir = (support ?? fm.temporaryDirectory).appendingPathComponent("DropNest", isDirectory: true).appendingPathComponent("Shelf", isDirectory: true)
+        self.init(directory: dir)
+    }
+
+    /// 指定存储目录。测试传入临时目录，避免读写真实用户数据。
+    init(directory: URL) {
         do {
-            try fm.createDirectory(at: dir, withIntermediateDirectories: true)
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         } catch {
-            print("❌ Shelf persistence: failed to create directory \(dir.path): \(error.localizedDescription)")
+            Log.error(.shelf, "❌ Shelf persistence: failed to create directory \(directory.path): \(error.localizedDescription)")
         }
-        fileURL = dir.appendingPathComponent("items.json")
+        fileURL = directory.appendingPathComponent("items.json")
         decoder.dateDecodingStrategy = .iso8601
         encoder.dateEncodingStrategy = .iso8601
     }
@@ -58,7 +63,7 @@ final class ShelfPersistenceService {
         do {
             // Parse as JSON array to get individual item data
             guard let jsonArray = try JSONSerialization.jsonObject(with: data) as? [Any] else {
-                print("⚠️ Shelf persistence file is not a valid JSON array")
+                Log.notice(.shelf, "⚠️ Shelf persistence file is not a valid JSON array")
                 return []
             }
 
@@ -72,17 +77,17 @@ final class ShelfPersistenceService {
                     validItems.append(item)
                 } catch {
                     failedCount += 1
-                    print("⚠️ Failed to decode shelf item at index \(index): \(error.localizedDescription)")
+                    Log.error(.shelf, "⚠️ Failed to decode shelf item at index \(index): \(error.localizedDescription)")
                 }
             }
 
             if failedCount > 0 {
-                print("📦 Successfully loaded \(validItems.count) shelf items, discarded \(failedCount) corrupted items")
+                Log.error(.shelf, "📦 Successfully loaded \(validItems.count) shelf items, discarded \(failedCount) corrupted items")
             }
 
             return validItems
         } catch {
-            print("❌ Failed to parse shelf persistence file: \(error.localizedDescription)")
+            Log.error(.shelf, "❌ Failed to parse shelf persistence file: \(error.localizedDescription)")
             return []
         }
     }
@@ -105,7 +110,7 @@ final class ShelfPersistenceService {
             } catch is CancellationError {
                 // 防抖合并：被更新的 save 取代，正常路径
             } catch {
-                print("❌ Failed to save shelf items: \(error.localizedDescription)")
+                Log.error(.shelf, "❌ Failed to save shelf items: \(error.localizedDescription)")
             }
         }
     }
@@ -117,7 +122,7 @@ final class ShelfPersistenceService {
             let data = try encoder.encode(items)
             try data.write(to: fileURL, options: .atomic)
         } catch {
-            print("Failed to save shelf items: \(error.localizedDescription)")
+            Log.error(.shelf, "Failed to save shelf items: \(error.localizedDescription)")
         }
     }
 }

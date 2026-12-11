@@ -60,7 +60,7 @@ final class NowPlayingController: ObservableObject, MediaControllerProtocol {
             let frameworkPath = Bundle.main.privateFrameworksPath?.appending("/MediaRemoteAdapter.framework")
         else {
             // Release 版 assertionFailure 会被编译掉，媒体功能静默失效且无任何线索；改为始终可见的日志
-            print("❌ [NowPlaying] 找不到 mediaremote-adapter.pl 或 MediaRemoteAdapter.framework，媒体信息将不可用")
+            Log.error(.media, "❌ [NowPlaying] 找不到 mediaremote-adapter.pl 或 MediaRemoteAdapter.framework，媒体信息将不可用")
             assertionFailure("Could not find mediaremote-adapter.pl script or framework path")
             return
         }
@@ -80,7 +80,7 @@ final class NowPlayingController: ObservableObject, MediaControllerProtocol {
                 await self?.processJSONStream()
             }
         } catch {
-            print("❌ [NowPlaying] 启动 mediaremote-adapter.pl 失败：\(error.localizedDescription)")
+            Log.error(.media, "❌ [NowPlaying] 启动 mediaremote-adapter.pl 失败：\(error.localizedDescription)")
             self.process = nil
             self.pipeHandler = nil
             assertionFailure("Failed to launch mediaremote-adapter.pl: \(error)")
@@ -226,7 +226,7 @@ actor JSONLinesPipeHandler {
                 await onLine(decodedObject)
             }
         } catch {
-            print("Error processing JSON stream: \(error)")
+            Log.error(.media, "Error processing JSON stream: \(error)")
         }
     }
 
@@ -289,7 +289,7 @@ actor JSONLinesPipeHandler {
             try fileHandle.close()
             try pipe.fileHandleForWriting.close()
         } catch {
-            print("Error closing pipe handler: \(error)")
+            Log.error(.media, "Error closing pipe handler: \(error)")
         }
     }
 }

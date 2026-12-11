@@ -32,7 +32,7 @@ final class ShelfStateViewModel: ObservableObject {
             // 首次后台加载完成前的赋值不触发 save：避免加载失败时空数组写盘覆盖原有数据，
             // 也避免加载成功后立即触发一次无谓的防抖 save（内容与磁盘一致）。
             guard !isInitialLoading else { return }
-            ShelfPersistenceService.shared.save(items)
+            persistence.save(items)
         }
     }
 
@@ -45,6 +45,13 @@ final class ShelfStateViewModel: ObservableObject {
     /// 首次后台加载标志：init 中置 true，加载完成回主线程赋值前置 false。
     /// 期间所有 items 赋值都不触发持久化。
     private var isInitialLoading = true
+
+    /// 磁盘历史是否已加载完成。加载完成前 items 为空，
+    /// 启动瞬间拖入的条目会在 finishInitialLoad 中与磁盘历史合并（而非被覆盖）。
+    private var didLoadFromDisk = false
+
+    /// 持久化目标。默认 .shared，测试可注入临时目录。
+    private let persistence: ShelfPersistenceService
 
     private func rebuildGroupedItems() {
         groupedItems.removeAll(keepingCapacity: true)
@@ -137,18 +144,60 @@ final class ShelfStateViewModel: ObservableObject {
         groupedItems[groupID] ?? []
     }
 
-    private init() {
+    private convenience init() {
+        self.init(persistence: .shared)
+    }
+
+    /// 注入式初始化：测试可传入指向临时目录的持久化服务，避免读写真实用户数据。
+    init(persistence: ShelfPersistenceService) {
+        self.persistence = persistence
         // 后台加载，避免大 JSON 反序列化阻塞主线程启动。
         // load(from:) 是纯函数，可安全在 detached task 执行。
-        // 仿 ClipboardHistoryStore 范式：解码完成后回主线程赋值。
-        let url = ShelfPersistenceService.shared.fileURL
+        // 仿 ClipboardHistoryStore 范式：解码完成后回主线程合并赋值。
+        let url = persistence.fileURL
         Task.detached(priority: .utility) { [weak self] in
             let loaded = ShelfPersistenceService.load(from: url)
             await MainActor.run { [weak self] in
-                guard let self else { return }
-                self.items = loaded
-                self.isInitialLoading = false
+                self?.finishInitialLoad(loaded)
             }
+        }
+    }
+
+    /// 主线程收尾：合并磁盘历史与加载期间的新插入，再落盘。
+    /// 加载期间用户已拖入条目（items 非空）时必须合并而非覆盖，
+    /// 否则启动窗口期内拖入的数据会静默丢失（且期间不持久化，无法找回）。
+    private func finishInitialLoad(_ loaded: [ShelfItem]) {
+        guard !didLoadFromDisk else { return }
+        didLoadFromDisk = true
+
+        if !items.isEmpty {
+            isInitialLoading = false
+            items = Self.mergePending(items, withLoaded: loaded)  // 触发 didSet 保存合并结果
+            return
+        }
+
+        items = loaded
+        isInitialLoading = false
+    }
+
+    /// 合并「加载期间新产生的条目」与「磁盘历史」：pending 保持原顺序在前，
+    /// 磁盘条目按 identityKey 去重后追加。纯函数，便于单测。
+    static func mergePending(_ pending: [ShelfItem], withLoaded loaded: [ShelfItem]) -> [ShelfItem] {
+        guard !pending.isEmpty else { return loaded }
+        var merged = pending
+        var seen = Set(merged.map { $0.identityKey })
+        for item in loaded where !seen.contains(item.identityKey) {
+            merged.append(item)
+            seen.insert(item.identityKey)
+        }
+        return merged
+    }
+
+    /// 等待启动时的后台加载完成（测试与诊断用）。带超时，避免异常时无限等待。
+    func waitUntilInitialLoadFinished(timeout: Duration = .seconds(2)) async {
+        let deadline = ContinuousClock.now + timeout
+        while isInitialLoading, ContinuousClock.now < deadline {
+            await Task.yield()
         }
     }
 
@@ -198,6 +247,9 @@ final class ShelfStateViewModel: ObservableObject {
 
     func clearAll() {
         let removed = items
+        // 标记不再接受磁盘加载：避免用户在启动加载完成前清空，
+        // 随后 finishInitialLoad 又把磁盘历史合并回来导致清空失效。
+        didLoadFromDisk = true
         // 先同步关闭所有桌面巢，再清空 items。
         // 若先 items=[] 再关面板：items 变更立即触发 SwiftUI 重绘，所有 FloatingNestPanel
         // 内容闪空（网格清空），而 dockAll 延迟到下一帧才 panel.hide() → 用户看到面板内容
@@ -310,7 +362,7 @@ final class ShelfStateViewModel: ObservableObject {
         // resolvedContext 命中缓存时为纯内存操作；未命中时才执行 bookmark.resolveURL()。
         guard let context = item.resolvedContext(for: bookmarkData) else { return nil }
         if context.bookmark != bookmarkData {
-            NSLog("Bookmark for \(item) stale; refreshing")
+            Log.debug(.shelf, "Bookmark for \(item) stale; refreshing")
             updateBookmark(for: item, bookmark: context.bookmark)
         }
         return context.url

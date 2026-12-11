@@ -263,7 +263,7 @@ final class MediaKeyInterceptor {
             do {
                 audioPlayer = try AVAudioPlayer(contentsOf: URL(fileURLWithPath: defaultPath))
             } catch {
-                print("⚠️ [MediaKeyInterceptor] Failed to init AVAudioPlayer: \(error.localizedDescription)")
+                Log.error(.app, "⚠️ [MediaKeyInterceptor] Failed to init AVAudioPlayer: \(error.localizedDescription)")
             }
         }
 

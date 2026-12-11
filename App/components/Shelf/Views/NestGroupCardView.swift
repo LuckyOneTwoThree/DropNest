@@ -319,7 +319,7 @@ private struct GroupCardDragHandler: NSViewRepresentable {
 
             for url in draggedURLs {
                 url.stopAccessingSecurityScopedResource()
-                NSLog("🔐 Stopped security-scoped access after drag: \(url.path)")
+                Log.debug(.shelf, "🔐 Stopped security-scoped access after drag: \(url.path)")
             }
             draggedURLs.removeAll()
 

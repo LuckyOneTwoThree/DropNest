@@ -107,7 +107,7 @@ final class SharingLifecycleDelegate: NSObject, NSSharingServiceDelegate, NSShar
 			try? await Task.sleep(for: .seconds(60))
 			guard let self = self, !Task.isCancelled else { return }
 			if !self.finished && !self.serviceInProgress {
-				print("⚠️ Sharing picker did not call back within 60s, force-finishing session")
+				Log.notice(.app, "⚠️ Sharing picker did not call back within 60s, force-finishing session")
 				self.finishIfNeeded()
 			}
 		}

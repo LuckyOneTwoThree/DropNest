@@ -132,7 +132,7 @@ final class ClipboardMonitor: ObservableObject {
             htmlData: content.htmlData,
             text: content.text
         ) else {
-            print("📋 Clipboard item exceeds size limit, skipped")
+            Log.debug(.clipboard, "📋 Clipboard item exceeds size limit, skipped")
             return nil
         }
 

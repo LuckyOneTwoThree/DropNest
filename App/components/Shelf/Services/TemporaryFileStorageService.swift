@@ -33,7 +33,7 @@ class TemporaryFileStorageService {
         let tempDirectory = URL(fileURLWithPath: NSTemporaryDirectory())
 
         guard url.path.hasPrefix(tempDirectory.path) else {
-            print("Attempted to remove temporary file outside temp directory: \(url.path)")
+            Log.debug(.shelf, "Attempted to remove temporary file outside temp directory: \(url.path)")
             return
         }
 
@@ -41,18 +41,18 @@ class TemporaryFileStorageService {
 
         do {
             try FileManager.default.removeItem(at: url)
-            print("Deleted file: \(url.path)")
+            Log.debug(.shelf, "Deleted file: \(url.path)")
 
             let contents = try FileManager.default.contentsOfDirectory(atPath: folderURL.path)
             if contents.isEmpty {
                 try FileManager.default.removeItem(at: folderURL)
-                print("Folder was empty, deleted folder: \(folderURL.path)")
+                Log.debug(.shelf, "Folder was empty, deleted folder: \(folderURL.path)")
             } else {
-                print("Folder not deleted — it still contains \(contents.count) item(s).")
+                Log.debug(.shelf, "Folder not deleted — it still contains \(contents.count) item(s).")
             }
 
         } catch {
-            print("Error: \(error.localizedDescription)")
+            Log.error(.shelf, "Error: \(error.localizedDescription)")
         }
     }
     
@@ -73,7 +73,7 @@ class TemporaryFileStorageService {
                 try data.write(to: fileURL)
                 return fileURL
             } catch {
-                print("Error: \(error)")
+                Log.error(.shelf, "Error: \(error)")
                 return nil
             }
             
@@ -83,7 +83,7 @@ class TemporaryFileStorageService {
             let fileURL = dirURL.appendingPathComponent(filename)
             
             guard let data = string.data(using: .utf8) else {
-                print("❌ Failed to convert text to data")
+                Log.error(.shelf, "❌ Failed to convert text to data")
                 return nil
             }
             
@@ -92,7 +92,7 @@ class TemporaryFileStorageService {
                 try data.write(to: fileURL)
                 return fileURL
             } catch {
-                print("Error: \(error)")
+                Log.error(.shelf, "Error: \(error)")
                 return nil
             }
             
@@ -103,7 +103,7 @@ class TemporaryFileStorageService {
             
             let weblocContent = createWeblocContent(for: url)
             guard let data = weblocContent.data(using: String.Encoding.utf8) else {
-                print("❌ Failed to create webloc data")
+                Log.error(.shelf, "❌ Failed to create webloc data")
                 return nil
             }
             
@@ -112,22 +112,12 @@ class TemporaryFileStorageService {
                 try data.write(to: fileURL)
                 return fileURL
             } catch {
-                print("Error: \(error)")
+                Log.error(.shelf, "Error: \(error)")
                 return nil
             }
         }
     }
     
-    private func createFile(at url: URL, data: Data) -> URL? {
-        do {
-            try data.write(to: url)
-            return url
-        } catch {
-            print("❌ Failed to create temp file at \(url.path): \(error)")
-            return nil
-        }
-    }
-
     private func runZip(_ args: [String], currentDirectory: URL, environment: [String: String]? = nil) async throws {
         let proc = Process()
         proc.executableURL = URL(fileURLWithPath: "/usr/bin/zip")
@@ -163,7 +153,7 @@ class TemporaryFileStorageService {
         do {
             try FileManager.default.createDirectory(at: workingDir, withIntermediateDirectories: true)
         } catch {
-            print("❌ Failed to create zip working directory: \(error)")
+            Log.error(.shelf, "❌ Failed to create zip working directory: \(error)")
             return nil
         }
 
@@ -183,7 +173,7 @@ class TemporaryFileStorageService {
                     try await runZip(args, currentDirectory: parent)
                     return archiveURL
                 } catch {
-                    print("❌ Failed to run zip: \(error)")
+                    Log.error(.shelf, "❌ Failed to run zip: \(error)")
                     return nil
                 }
             } else {
@@ -197,7 +187,7 @@ class TemporaryFileStorageService {
                     try await runZip(args, currentDirectory: parent)
                     return archiveURL
                 } catch {
-                    print("❌ Failed to run zip: \(error)")
+                    Log.error(.shelf, "❌ Failed to run zip: \(error)")
                     return nil
                 }
             }
@@ -215,7 +205,7 @@ class TemporaryFileStorageService {
                     try FileManager.default.copyItem(at: src, to: dest)
                 }
             } catch {
-                print("⚠️ Failed to copy \(src.path) to working dir: \(error)")
+                Log.error(.shelf, "⚠️ Failed to copy \(src.path) to working dir: \(error)")
             }
         }
 
@@ -225,7 +215,7 @@ class TemporaryFileStorageService {
         do {
             try await runZip(args, currentDirectory: workingDir)
         } catch {
-            print("❌ Failed to run zip: \(error)")
+            Log.error(.shelf, "❌ Failed to run zip: \(error)")
             // 失败路径也要清掉拷贝进 workingDir 的副本，否则临时目录累积垃圾
             cleanupWorkingDir(workingDir, keeping: nil)
             return nil
@@ -244,7 +234,7 @@ class TemporaryFileStorageService {
                 try FileManager.default.removeItem(at: file)
             }
         } catch {
-            print("⚠️ Failed to cleanup working directory after zip: \(error)")
+            Log.error(.shelf, "⚠️ Failed to cleanup working directory after zip: \(error)")
         }
     }
     

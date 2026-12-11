@@ -758,7 +758,7 @@ enum NestDragExportService {
                     }
                     count += 1
                 } catch {
-                    NSLog("⚠️ 全部移到文件夹失败 \(url.lastPathComponent): \(error.localizedDescription)")
+                    Log.error(.shelf, "⚠️ 全部移到文件夹失败 \(url.lastPathComponent): \(error.localizedDescription)")
                 }
             }
             return count

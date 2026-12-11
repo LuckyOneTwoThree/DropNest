@@ -46,7 +46,7 @@ final class ClipboardHistoryStore: ObservableObject {
         let fm = FileManager.default
         let support = try? fm.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
         if support == nil {
-            print("⚠️ Clipboard history: Application Support unavailable, falling back to temporary directory")
+            Log.notice(.clipboard, "⚠️ Clipboard history: Application Support unavailable, falling back to temporary directory")
         }
         directory = (support ?? fm.temporaryDirectory)
             .appendingPathComponent("DropNest", isDirectory: true)
@@ -55,7 +55,7 @@ final class ClipboardHistoryStore: ObservableObject {
         do {
             try fm.createDirectory(at: blobsDirectory, withIntermediateDirectories: true)
         } catch {
-            print("❌ Clipboard history: failed to create blobs directory: \(error.localizedDescription)")
+            Log.error(.clipboard, "❌ Clipboard history: failed to create blobs directory: \(error.localizedDescription)")
         }
         fileURL = directory.appendingPathComponent("items.json")
 
@@ -85,6 +85,35 @@ final class ClipboardHistoryStore: ObservableObject {
         pruneExpired()
         prune()
         if !items.isEmpty { scheduleSave() } // persist any capacity-trimmed state
+        // 裁剪完成后再对账，否则会把刚被 prune 淘汰的 blob 当成"仍被引用"。
+        reconcileOrphanBlobs()
+    }
+
+    /// 启动时对账 blobs 目录：删除不再被任何条目引用的文件。
+    /// 孤儿来源：去重时新写入却被丢弃的 blob、blob 已落盘但 items.json 写入失败/进程被杀、
+    /// 以及旧版本遗留。只删修改时间早于阈值的文件，避免误删正在写入的新 blob。
+    private func reconcileOrphanBlobs() {
+        let referenced = Set(items.flatMap { item in
+            [item.imageBlobName, item.rtfBlobName, item.htmlBlobName].compactMap { $0 }
+        })
+        let directory = blobsDirectory
+        Task.detached(priority: .utility) {
+            let fm = FileManager.default
+            guard let names = try? fm.contentsOfDirectory(atPath: directory.path) else { return }
+            // 10 分钟宽限：写入中的 blob 尚未进入 items，靠 mtime 避免误删。
+            let cutoff = Date().addingTimeInterval(-600)
+            var removed = 0
+            for name in names where !referenced.contains(name) {
+                let url = directory.appendingPathComponent(name)
+                let modified = (try? url.resourceValues(forKeys: [.contentModificationDateKey])
+                    .contentModificationDate) ?? .distantPast
+                guard modified < cutoff else { continue }
+                if (try? fm.removeItem(at: url)) != nil { removed += 1 }
+            }
+            if removed > 0 {
+                Log.info(.clipboard, "reconciled \(removed) orphan blob(s)")
+            }
+        }
     }
 
     // MARK: - Insert / dedup
@@ -152,7 +181,7 @@ final class ClipboardHistoryStore: ObservableObject {
                     try data.write(to: blobsDir.appendingPathComponent(name), options: .atomic)
                     return name
                 } catch {
-                    print("❌ Clipboard history: failed to write \(ext) blob: \(error.localizedDescription)")
+                    Log.error(.clipboard, "❌ Clipboard history: failed to write \(ext) blob: \(error.localizedDescription)")
                     return nil
                 }
             }
@@ -286,7 +315,7 @@ final class ClipboardHistoryStore: ObservableObject {
         for idx in pinnedIndices.dropFirst(Self.maxPinnedItems) {
             items[idx].isPinned = false
         }
-        print("📋 Clipboard history: pinned cap (\(Self.maxPinnedItems)) reached, oldest pin(s) released")
+        Log.debug(.clipboard, "📋 Clipboard history: pinned cap (\(Self.maxPinnedItems)) reached, oldest pin(s) released")
     }
 
     /// 置顶条目数上限
@@ -375,7 +404,7 @@ final class ClipboardHistoryStore: ObservableObject {
             } catch is CancellationError {
                 // 防抖合并：被更新的 save 取代，正常路径
             } catch {
-                print("❌ Failed to save clipboard history: \(error.localizedDescription)")
+                Log.error(.clipboard, "❌ Failed to save clipboard history: \(error.localizedDescription)")
             }
         }
     }
@@ -389,7 +418,7 @@ final class ClipboardHistoryStore: ObservableObject {
             let data = try encoder.encode(items)
             try data.write(to: fileURL, options: .atomic)
         } catch {
-            print("❌ Failed to synchronously save clipboard history: \(error.localizedDescription)")
+            Log.error(.clipboard, "❌ Failed to synchronously save clipboard history: \(error.localizedDescription)")
         }
     }
 
@@ -417,11 +446,11 @@ final class ClipboardHistoryStore: ObservableObject {
                 } catch { failed += 1 }
             }
             if failed > 0 {
-                print("📋 Clipboard history: loaded \(valid.count), discarded \(failed) corrupted")
+                Log.error(.clipboard, "📋 Clipboard history: loaded \(valid.count), discarded \(failed) corrupted")
             }
             return valid
         } catch {
-            print("❌ Failed to parse clipboard history file: \(error.localizedDescription)")
+            Log.error(.clipboard, "❌ Failed to parse clipboard history file: \(error.localizedDescription)")
             return []
         }
     }

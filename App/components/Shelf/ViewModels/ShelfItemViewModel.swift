@@ -554,7 +554,7 @@ enum ShelfMenuItemAction {
                                 try await NSWorkspace.shared.open(allSelectedURLs, withApplicationAt: appURL, configuration: config)
                             }
                         } catch {
-                            print("❌ Failed to open with application: \(error.localizedDescription)")
+                            Log.error(.shelf, "❌ Failed to open with application: \(error.localizedDescription)")
                         }
                 }
                 return
@@ -632,7 +632,7 @@ enum ShelfMenuItemAction {
                     if !fileURLs.isEmpty {
                         // Start security-scoped access for all URLs and keep them active
                         ShelfItemViewModel.copiedURLs = fileURLs.filter { $0.startAccessingSecurityScopedResource() }
-                        NSLog("🔐 Started security-scoped access for \(ShelfItemViewModel.copiedURLs.count) copied files")
+                        Log.debug(.shelf, "🔐 Started security-scoped access for \(ShelfItemViewModel.copiedURLs.count) copied files")
 
                         // Write to pasteboard
                         pb.writeObjects(fileURLs as [NSURL])
@@ -850,7 +850,7 @@ enum ShelfMenuItemAction {
                             try await NSWorkspace.shared.open([fileURL], withApplicationAt: appURL, configuration: config)
                         }
                     } catch {
-                        print("❌ Failed to open with selected app: \(error.localizedDescription)")
+                        Log.error(.shelf, "❌ Failed to open with selected app: \(error.localizedDescription)")
                     }
                 }
             }
@@ -885,7 +885,7 @@ enum ShelfMenuItemAction {
                                         }
                                     }
                                 } catch {
-                                    print("❌ Failed to rename file: \(error.localizedDescription)")
+                                    Log.error(.shelf, "❌ Failed to rename file: \(error.localizedDescription)")
                                 }
                             }
                         } else {
@@ -920,7 +920,7 @@ enum ShelfMenuItemAction {
                         }
                     }
                 } catch {
-                    print("❌ Failed to remove background: \(error.localizedDescription)")
+                    Log.error(.shelf, "❌ Failed to remove background: \(error.localizedDescription)")
                     showErrorAlert(title: String(localized: "Background Removal Failed", locale: LanguageManager.shared.currentLocale), message: error.localizedDescription)
                 }
             }
@@ -950,7 +950,7 @@ enum ShelfMenuItemAction {
                         }
                     }
                 } catch {
-                    print("❌ Failed to create PDF: \(error.localizedDescription)")
+                    Log.error(.shelf, "❌ Failed to create PDF: \(error.localizedDescription)")
                     showErrorAlert(title: String(localized: "PDF Creation Failed", locale: LanguageManager.shared.currentLocale), message: error.localizedDescription)
                 }
             }
@@ -1164,7 +1164,7 @@ enum ShelfMenuItemAction {
                             }
                         }
                     } catch {
-                        print("❌ Failed to convert image: \(error.localizedDescription)")
+                        Log.error(.shelf, "❌ Failed to convert image: \(error.localizedDescription)")
                         showErrorAlert(title: String(localized: "Image Conversion Failed", locale: LanguageManager.shared.currentLocale), message: error.localizedDescription)
                     }
                 }

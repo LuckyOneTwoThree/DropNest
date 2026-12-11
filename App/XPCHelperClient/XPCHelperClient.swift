@@ -72,6 +72,7 @@ final class XPCHelperClient: NSObject {
 
         conn.resume()
         connection = conn
+        Log.debug(.xpc, "opened connection to \(serviceName)")
         return conn
     }
 
@@ -87,29 +88,41 @@ final class XPCHelperClient: NSObject {
     /// - Parameters:
     ///   - fallback: 连接失败或超时时返回的兜底值
     ///   - call: 拿到 proxy 后发起调用的闭包，完成时必须调用 `reply`
+    ///
+    /// 超时实现：每个调用挂一个可取消的睡眠 Task，正常回调/错误路径立即 cancel，
+    /// 只有真正超时才让它跑满（并顺手作废半死连接，下次调用重建）。
+    /// 之前每个调用都留一个必然跑满 3 秒的孤儿 Task，高频拖音量滑块时会累积。
     private nonisolated func withXPC<Value: Sendable>(
         fallback: Value,
         _ call: @escaping @MainActor (DropNestXPCHelperProtocol, @escaping (Value) -> Void) -> Void
     ) async -> Value {
         await withCheckedContinuation { continuation in
-            let guard_ = ResumeGuard(continuation)
+            let resumeGuard = ResumeGuard(continuation)
 
-            // 超时兜底：Helper 挂起时避免调用方永久卡死
-            Task {
+            // 超时兜底：Helper 挂起（连接未断但无响应）时调用方不会永久 await
+            let timeoutTask = Task { @MainActor in
                 try? await Task.sleep(for: Self.callTimeout)
-                guard_.resumeOnce(with: fallback)
+                guard !Task.isCancelled else { return }
+                // 连接可能已半死：作废后由下次调用重建，避免后续调用持续超时
+                Log.notice(.xpc, "call timed out after \(Self.callTimeout); invalidating connection")
+                self.connection?.invalidate()
+                self.connection = nil
+                resumeGuard.resumeOnce(with: fallback)
             }
 
             Task { @MainActor in
                 let proxy = self.getProxyWithError { _ in
-                    guard_.resumeOnce(with: fallback)
+                    timeoutTask.cancel()
+                    resumeGuard.resumeOnce(with: fallback)
                 }
                 guard let proxy else {
-                    guard_.resumeOnce(with: fallback)
+                    timeoutTask.cancel()
+                    resumeGuard.resumeOnce(with: fallback)
                     return
                 }
                 call(proxy) { value in
-                    guard_.resumeOnce(with: value)
+                    timeoutTask.cancel()
+                    resumeGuard.resumeOnce(with: value)
                 }
             }
         }

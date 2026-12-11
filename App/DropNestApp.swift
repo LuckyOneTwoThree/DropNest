@@ -6,6 +6,7 @@
 //  Trimmed: no Sparkle / onboarding / XPC helper (2026-08-07).
 //
 
+import Darwin
 import Defaults
 import SwiftUI
 
@@ -46,14 +47,11 @@ private func displayReconfigurationCallback(
 
 @MainActor
 class AppDelegate: NSObject, NSApplicationDelegate {
-    var statusItem: NSStatusItem?
     var windows: [String: NSWindow] = [:] // UUID -> NSWindow
     var viewModels: [String: NotchViewModel] = [:] // UUID -> NotchViewModel
     var window: NSWindow?
     let vm: NotchViewModel = .init()
     @ObservedObject var coordinator = NotchViewCoordinator.shared
-    var timer: Timer?
-    var closeNotchTask: Task<Void, Never>?
     private var screenReconfigTask: Task<Void, Never>?
     private var previousScreens: [NSScreen]?
     private var screenLockedObserver: Any?
@@ -72,9 +70,13 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 
     @MainActor
     func applicationWillTerminate(_ notification: Notification) {
-        // 退出前立即将货架数据落盘，避免异步 saveTask 被终止而丢失。
-        ShelfPersistenceService.shared.saveImmediately(ShelfStateViewModel.shared.items)
-        ClipboardHistoryStore.shared.saveImmediately()
+        // 启动未完成就退出时（如单实例锁被占用），内存中的 items 还是空的，
+        // 此时落盘会把真实数据覆盖成空数组——必须跳过。
+        if didFinishLaunching {
+            // 退出前立即将货架数据落盘，避免异步 saveTask 被终止而丢失。
+            ShelfPersistenceService.shared.saveImmediately(ShelfStateViewModel.shared.items)
+            ClipboardHistoryStore.shared.saveImmediately()
+        }
 
         NotificationCenter.default.removeObserver(self)
         for observer in notificationObservers {
@@ -102,6 +104,11 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         screenReconfigTask?.cancel()
         cleanupDragDetectors()
         cleanupWindows()
+        // 显式释放单实例锁（进程退出内核也会释放，这里只是让意图明确）
+        if instanceLockFD >= 0 {
+            close(instanceLockFD)
+            instanceLockFD = -1
+        }
     }
 
     @MainActor
@@ -160,30 +167,29 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    /// 拆除单个刘海窗口的全部关联资源：关闭窗口、移出 SkyLight space、注销 observer。
+    /// 所有删除窗口的路径都必须走这里，否则会残留 didChangeScreen observer
+    /// （继续驱动已关闭的窗口）以及窗口本身。
+    private func teardownWindow(_ window: NSWindow) {
+        window.close()
+        NotchSpaceManager.shared.notchSpace.windows.remove(window)
+        if let obs = windowObservers.removeValue(forKey: window) {
+            NotificationCenter.default.removeObserver(obs)
+        }
+    }
+
     private func cleanupWindows(shouldInvert: Bool = false, forceAll: Bool = false) {
         let shouldCleanupMulti = forceAll || (shouldInvert ? !Defaults[.showOnAllDisplays] : Defaults[.showOnAllDisplays])
         let shouldCleanupSingle = forceAll || (shouldInvert ? Defaults[.showOnAllDisplays] : !Defaults[.showOnAllDisplays])
 
         if shouldCleanupMulti {
-            windows.values.forEach { window in
-                window.close()
-                NotchSpaceManager.shared.notchSpace.windows.remove(window)
-                if let obs = windowObservers[window] {
-                    NotificationCenter.default.removeObserver(obs)
-                    windowObservers.removeValue(forKey: window)
-                }
-            }
+            windows.values.forEach { teardownWindow($0) }
             windows.removeAll()
             viewModels.removeAll()
         }
 
         if shouldCleanupSingle, let window = window {
-            window.close()
-            NotchSpaceManager.shared.notchSpace.windows.remove(window)
-            if let obs = windowObservers[window] {
-                NotificationCenter.default.removeObserver(obs)
-                windowObservers.removeValue(forKey: window)
-            }
+            teardownWindow(window)
             self.window = nil
         }
     }
@@ -418,40 +424,64 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 
     // MARK: - 单实例保护
 
-    /// 单实例广播通知名。用 NSDistributedNotificationCenter 跨进程广播，
-    /// 新实例启动时发送"Die"通知，旧实例监听到后自行 terminate。
-    /// 相比 NSRunningApplication.terminate() 的 AppleEvent 方式，
-    /// NSDistributedNotificationCenter 在沙盒环境下可靠（无需 scripting-targets 权限）。
+    /// 单实例锁的文件描述符。flock 随进程退出由内核自动释放，崩溃不会留下死锁。
+    private var instanceLockFD: Int32 = -1
+    /// 是否已完成启动。启动失败退出时绝不能落盘，否则会用空 items 覆盖真实数据。
+    private var didFinishLaunching = false
+
+    /// 旧版本（无文件锁机制）实例认识的退出通知名，仅用于兼容升级瞬间的旧实例。
     private static let singleInstanceDieName = "DropNestSingleInstanceDie"
 
-    /// 终止同 bundle id 的其他运行实例，保留当前（最新）实例。
-    /// 防止多实例并发读写同一容器内的 items.json / blobs 造成数据损坏。
-    private func enforceSingleInstance() {
-        // 注册监听：旧实例收到"Die"通知后自行退出。
-        // 新实例启动时广播此通知，旧实例收到后 terminate，保留最新启动的实例。
-        DistributedNotificationCenter.default().addObserver(
-            self,
-            selector: #selector(handleDieNotification),
-            name: Notification.Name(rawValue: Self.singleInstanceDieName),
-            object: nil,
-            suspensionBehavior: .deliverImmediately
-        )
-        // 广播"Die"通知，通知其他实例退出。deliverImmediately 确保立即送达。
+    /// 抢占单实例文件锁。锁文件在应用容器内，同一 app 的所有实例共享同一路径。
+    /// - Returns: true = 本进程持锁；false = 已有实例在运行。
+    private func acquireInstanceLock() -> Bool {
+        let fm = FileManager.default
+        guard let support = try? fm.url(for: .applicationSupportDirectory, in: .userDomainMask,
+                                        appropriateFor: nil, create: true) else {
+            // 拿不到容器目录时不能阻塞启动，退化为不保护
+            Log.notice(.app, "single-instance lock skipped: Application Support unavailable")
+            return true
+        }
+        let dir = support.appendingPathComponent("DropNest", isDirectory: true)
+        try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
+        let path = dir.appendingPathComponent("instance.lock").path
+
+        let fd = open(path, O_CREAT | O_RDWR, 0o644)
+        guard fd >= 0 else {
+            Log.notice(.app, "single-instance lock skipped: open failed (errno \(errno))")
+            return true
+        }
+        if flock(fd, LOCK_EX | LOCK_NB) == 0 {
+            instanceLockFD = fd
+            return true
+        }
+        close(fd)
+        return false
+    }
+
+    /// 单实例保护。
+    ///
+    /// 为什么用 flock 而不是互发 "Die" 分布式通知：两个实例同时启动时会各自发出
+    /// 退出通知、又各自收到对方的通知，形成互杀（可能一个实例都不剩）；且通知
+    /// 到达有延迟，仍留有「两实例并发写同一容器 items.json / blobs」的窗口
+    /// （实测出现过 prune 删 blob 而另一实例仍引用 → 缩略图丢失）。
+    /// flock 是内核排他锁，判定原子，进程退出或崩溃时自动释放。
+    ///
+    /// - Returns: false 表示已有实例在运行，本次启动应终止。
+    @discardableResult
+    private func enforceSingleInstance() -> Bool {
+        guard acquireInstanceLock() else {
+            Log.notice(.app, "another instance already holds the lock; aborting this launch")
+            return false
+        }
+        // 兼容旧版本：它们只认这条通知。此处已持锁，说明本进程是唯一实例，不会互杀。
         DistributedNotificationCenter.default().postNotificationName(
             NSNotification.Name(rawValue: Self.singleInstanceDieName),
             object: nil,
             userInfo: ["pid": ProcessInfo.processInfo.processIdentifier],
             deliverImmediately: true
         )
-    }
-
-    @objc private func handleDieNotification(_ note: Notification) {
-        // 收到"Die"通知说明有新实例启动，当前（旧）实例应退出。
-        // 校验 pid：避免自己发的通知把自己杀掉。
-        if let senderPID = note.userInfo?["pid"] as? Int,
-           senderPID != ProcessInfo.processInfo.processIdentifier {
-            NSApplication.shared.terminate(self)
-        }
+        return true
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -459,8 +489,12 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         OptionKeyAction.migrateLegacyRawValueIfNeeded()
 
         // 单实例保护：多个实例共享同一沙盒容器，并发读写 items.json/blobs 会互相踩踏
-        // （实测出现过 prune 删 blob 而另一实例仍引用 → 图片缩略图丢失）。保留最新启动的实例。
-        enforceSingleInstance()
+        // （实测出现过 prune 删 blob 而另一实例仍引用 → 图片缩略图丢失）。
+        // 拿不到锁即退出，避免两个实例同时写同一容器。
+        guard enforceSingleInstance() else {
+            NSApplication.shared.terminate(self)
+            return
+        }
 
         // Trimmed build removed the onboarding flow; mark first launch as complete
         // so hover-to-open in ContentView is not permanently blocked (see handleHover).
@@ -586,6 +620,8 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         }
 
         previousScreens = NSScreen.screens
+        // 启动完成：此后退出才允许落盘（见 applicationWillTerminate）
+        didFinishLaunching = true
     }
 
     @objc func screenConfigurationDidChange() {
@@ -618,11 +654,12 @@ class AppDelegate: NSObject, NSApplicationDelegate {
                 : NSScreen.screens
             let targetScreenUUIDs = Set(targetScreens.compactMap { $0.displayUUID })
 
-            // Remove windows for screens that should not show notch or no longer exist
-            for uuid in windows.keys where !targetScreenUUIDs.contains(uuid) {
+            // Remove windows for screens that should not show notch or no longer exist.
+            // 先收集再删除：遍历 windows.keys 视图期间修改字典属于未定义行为。
+            let staleUUIDs = windows.keys.filter { !targetScreenUUIDs.contains($0) }
+            for uuid in staleUUIDs {
                 if let window = windows[uuid] {
-                    window.close()
-                    NotchSpaceManager.shared.notchSpace.windows.remove(window)
+                    teardownWindow(window)
                     windows.removeValue(forKey: uuid)
                     viewModels.removeValue(forKey: uuid)
                 }
@@ -680,21 +717,6 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    @objc func togglePopover(_ sender: Any?) {
-        if window?.isVisible == true {
-            window?.orderOut(nil)
-        } else {
-            window?.orderFrontRegardless()
-        }
-    }
-
-    @objc func showMenu() {
-        statusItem?.menu?.popUp(positioning: nil, at: NSEvent.mouseLocation, in: nil)
-    }
-
-    @objc func quitAction() {
-        NSApplication.shared.terminate(self)
-    }
 }
 
 extension Notification.Name {
