@@ -39,7 +39,7 @@ final class ShelfStateViewModelTests: XCTestCase {
 
     /// 构造一个纯文本条目（绕开 file/bookmark 相关 IO）。
     private func makeTextItem(_ text: String, id: UUID = UUID()) -> ShelfItem {
-        ShelfItem(kind: .text(string: text), id: id)
+        ShelfItem(id: id, kind: .text(string: text))
     }
 
     // MARK: - add
