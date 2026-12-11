@@ -64,31 +64,31 @@ enum Log {
 
     /// 开发期诊断信息，release 下默认不落盘。
     @inline(__always)
-    static func debug(_ category: LogCategory, _ message: @autoclosure () -> String) {
+    static func debug(_ category: LogCategory, _ message: @escaping @autoclosure () -> String) {
         logger(category).debug("\(message(), privacy: .public)")
     }
 
     /// 正常流程中的关键节点。
     @inline(__always)
-    static func info(_ category: LogCategory, _ message: @autoclosure () -> String) {
+    static func info(_ category: LogCategory, _ message: @escaping @autoclosure () -> String) {
         logger(category).info("\(message(), privacy: .public)")
     }
 
     /// 异常但可自愈（降级、重试成功、清理失败等）。
     @inline(__always)
-    static func notice(_ category: LogCategory, _ message: @autoclosure () -> String) {
+    static func notice(_ category: LogCategory, _ message: @escaping @autoclosure () -> String) {
         logger(category).notice("\(message(), privacy: .public)")
     }
 
     /// 操作失败（用户可见功能受影响，但不至于崩溃）。
     @inline(__always)
-    static func error(_ category: LogCategory, _ message: @autoclosure () -> String) {
+    static func error(_ category: LogCategory, _ message: @escaping @autoclosure () -> String) {
         logger(category).error("\(message(), privacy: .public)")
     }
 
     /// 数据损坏、不变量被破坏等需要立刻关注的问题。
     @inline(__always)
-    static func fault(_ category: LogCategory, _ message: @autoclosure () -> String) {
+    static func fault(_ category: LogCategory, _ message: @escaping @autoclosure () -> String) {
         logger(category).fault("\(message(), privacy: .public)")
     }
 }
