@@ -13,7 +13,24 @@ import Defaults
 /// 注意：用 `@testable import DropNest` 访问 internal 类；若模块名不是 DropNest，请改为实际 PRODUCT_MODULE_NAME。
 @testable import DropNest
 
+@MainActor
 final class DropNestManagerTests: XCTestCase {
+
+    // 记录用户真实偏好与系统音量，用例结束恢复，避免测试污染实际设置。
+    private var originalHUDReplacement: Bool!
+    private var originalVolume: Float?
+
+    override func setUp() async throws {
+        try await super.setUp()
+        originalHUDReplacement = Defaults[.hudReplacement]
+        originalVolume = VolumeManager.shared.rawVolume
+    }
+
+    override func tearDown() async throws {
+        if let originalHUDReplacement { Defaults[.hudReplacement] = originalHUDReplacement }
+        if let originalVolume { VolumeManager.shared.setAbsolute(originalVolume) }
+        try await super.tearDown()
+    }
 
     // MARK: - VolumeManager（软件降级路径，headless 也能测）
 

@@ -13,6 +13,25 @@ import Defaults
 @MainActor
 final class ShakeGestureDetectorTests: XCTestCase {
 
+    // 记录用户真实偏好，用例结束必须恢复，避免测试污染实际设置。
+    private var originalEnabled: Bool!
+    private var originalSensitivity: Double!
+    private var originalMinAmplitude: Double!
+
+    override func setUp() async throws {
+        try await super.setUp()
+        originalEnabled = Defaults[.floatingNestEnabled]
+        originalSensitivity = Defaults[.shakeSensitivity]
+        originalMinAmplitude = Defaults[.shakeMinAmplitude]
+    }
+
+    override func tearDown() async throws {
+        if let originalEnabled { Defaults[.floatingNestEnabled] = originalEnabled }
+        if let originalSensitivity { Defaults[.shakeSensitivity] = originalSensitivity }
+        if let originalMinAmplitude { Defaults[.shakeMinAmplitude] = originalMinAmplitude }
+        try await super.tearDown()
+    }
+
     /// 以固定阈值构造检测器（默认值：灵敏度 0.5 → 所需振幅 8pt）
     private func makeDetector(onShake: @escaping (CGPoint) -> Void) -> ShakeGestureDetector {
         Defaults[.floatingNestEnabled] = true

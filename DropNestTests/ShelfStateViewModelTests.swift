@@ -3,21 +3,38 @@ import XCTest
 
 /// ShelfStateViewModel 核心逻辑单元测试。
 ///
-/// 覆盖：去重 add、成组 createGroup、解散 dissolveGroup、删除组 deleteGroup、单条移除 remove。
-/// 仅测纯逻辑，不依赖 ShelfPersistenceService 的文件 IO（条目均用 text kind，
-/// `cleanupStoredData` 对非 file 条目是空操作；`FloatingNestManager` 在无面板时也是空操作）。
+/// 覆盖：去重 add、成组 createGroup、解散 dissolveGroup、删除组 deleteGroup、单条移除 remove、
+/// 以及「启动加载期间拖入的条目不被磁盘历史覆盖」的合并语义。
 ///
-/// 注意：ShelfStateViewModel 是 @MainActor 单例，故测试类与 setUp 均标注 @MainActor。
-/// 用 `@testable import DropNest` 访问 internal 类型；模块名非 DropNest 时请改为实际 PRODUCT_MODULE_NAME。
+/// 隔离：每个用例使用独立临时目录 + 注入式 ViewModel，绝不触碰真实用户数据
+/// （~/Library/Application Support/DropNest/Shelf/items.json）。
+///
+/// 注意：ShelfStateViewModel 是 @MainActor，故测试类与 setUp 均标注 @MainActor。
 @MainActor
 final class ShelfStateViewModelTests: XCTestCase {
 
-    private var vm: ShelfStateViewModel { .shared }
+    private var vm: ShelfStateViewModel!
+    private var tempDirectory: URL!
 
     override func setUp() async throws {
         try await super.setUp()
-        // 单例状态会在用例间泄漏，每个用例开始前重置为空，避免依赖持久化文件内容。
-        vm.clearAll()
+        tempDirectory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("DropNestTests-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: tempDirectory, withIntermediateDirectories: true)
+
+        let persistence = ShelfPersistenceService(directory: tempDirectory)
+        vm = ShelfStateViewModel(persistence: persistence)
+        // 等后台加载收尾，避免断言与初始赋值竞争。
+        await vm.waitUntilInitialLoadFinished()
+    }
+
+    override func tearDown() async throws {
+        vm = nil
+        if let tempDirectory {
+            try? FileManager.default.removeItem(at: tempDirectory)
+        }
+        tempDirectory = nil
+        try await super.tearDown()
     }
 
     /// 构造一个纯文本条目（绕开 file/bookmark 相关 IO）。
@@ -108,5 +125,45 @@ final class ShelfStateViewModelTests: XCTestCase {
 
         XCTAssertEqual(vm.items.count, 1)
         XCTAssertEqual(vm.items.first?.id, i2.id)
+    }
+
+    // MARK: - 启动加载合并（回归）
+
+    /// 回归：加载期间拖入的条目排在最前，磁盘历史去重后追加，不允许被覆盖丢失。
+    func testMergePendingKeepsNewDropsAndAppendsDiskHistory() {
+        let dropped = makeTextItem("dropped-during-load")
+        let diskA = makeTextItem("from-disk-a")
+        let diskDuplicate = makeTextItem("dropped-during-load")
+        let diskB = makeTextItem("from-disk-b")
+
+        let merged = ShelfStateViewModel.mergePending(
+            [dropped],
+            withLoaded: [diskA, diskDuplicate, diskB]
+        )
+
+        XCTAssertEqual(merged.count, 3, "重复的磁盘条目应被去重")
+        XCTAssertEqual(merged.first?.id, dropped.id, "加载期间拖入的条目应排在最前")
+        XCTAssertFalse(merged.contains { $0.id == diskDuplicate.id }, "与已有条目重复的磁盘条目应被丢弃")
+        XCTAssertTrue(merged.contains { $0.id == diskB.id }, "磁盘历史中未重复的条目应保留")
+    }
+
+    /// 无待合并条目时直接采用磁盘历史。
+    func testMergePendingFallsBackToLoadedWhenNothingPending() {
+        let disk = [makeTextItem("a"), makeTextItem("b")]
+        let merged = ShelfStateViewModel.mergePending([], withLoaded: disk)
+        XCTAssertEqual(merged.map(\.id), disk.map(\.id))
+    }
+
+    /// 已有磁盘历史时（自定义目录），加载完成后 items 应等于磁盘内容。
+    func testLoadsPersistedItemsFromInjectedDirectory() async throws {
+        let persisted = makeTextItem("persisted")
+        let persistence = ShelfPersistenceService(directory: tempDirectory)
+        persistence.saveImmediately([persisted])
+
+        let reloaded = ShelfStateViewModel(persistence: persistence)
+        await reloaded.waitUntilInitialLoadFinished()
+
+        XCTAssertEqual(reloaded.items.count, 1)
+        XCTAssertEqual(reloaded.items.first?.id, persisted.id)
     }
 }

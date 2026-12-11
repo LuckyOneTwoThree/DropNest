@@ -96,6 +96,12 @@
 		E1F8D6A72E8F12CC0015238C /* main.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1F8D6A22E8F12CC0015238C /* main.swift */; };
 		E1F8D6A82E8F12CC0015238C /* DropNestXPCHelper.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1F8D6A32E8F12CC0015238C /* DropNestXPCHelper.swift */; };
 		E1F8D6A92E8F12CC0015238C /* DropNestXPCHelper.xpc in Embed XPC Services */ = {isa = PBXBuildFile; fileRef = E1F8D6A02E8F12CC0015238C /* DropNestXPCHelper.xpc */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		7A3F00020000000000000001 /* ClipboardItemTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A3F00010000000000000001 /* ClipboardItemTests.swift */; };
+		7A3F00020000000000000002 /* DropNestManagerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A3F00010000000000000002 /* DropNestManagerTests.swift */; };
+		7A3F00020000000000000003 /* ShakeGestureDetectorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A3F00010000000000000003 /* ShakeGestureDetectorTests.swift */; };
+		7A3F00020000000000000004 /* ShelfItemCodableTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A3F00010000000000000004 /* ShelfItemCodableTests.swift */; };
+		7A3F00020000000000000005 /* ShelfStateViewModelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A3F00010000000000000005 /* ShelfStateViewModelTests.swift */; };
+		7A3F000A0000000000000001 /* Log.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A3F00090000000000000001 /* Log.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -105,6 +111,13 @@
 			proxyType = 1;
 			remoteGlobalIDString = E1F8D6AF2E8F12CC0015238C;
 			remoteInfo = DropNestXPCHelper;
+		};
+		7A3F00070000000000000001 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 14CEF40A2C5CAED200855D72 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 14CEF4112C5CAED300855D72;
+			remoteInfo = DropNest;
 		};
 /* End PBXContainerItemProxy section */
 
@@ -226,6 +239,13 @@
 		E1F8D6A42E8F12CC0015238C /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		E1F8D6A52E8F12CC0015238C /* DropNestXPCHelper.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = DropNestXPCHelper.entitlements; sourceTree = "<group>"; };
 		EB7DB210E51C42DDAC2D2DF6 /* AudioSpectrumView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioSpectrumView.swift; sourceTree = "<group>"; };
+		7A3F00010000000000000001 /* ClipboardItemTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClipboardItemTests.swift; sourceTree = "<group>"; };
+		7A3F00010000000000000002 /* DropNestManagerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DropNestManagerTests.swift; sourceTree = "<group>"; };
+		7A3F00010000000000000003 /* ShakeGestureDetectorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShakeGestureDetectorTests.swift; sourceTree = "<group>"; };
+		7A3F00010000000000000004 /* ShelfItemCodableTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShelfItemCodableTests.swift; sourceTree = "<group>"; };
+		7A3F00010000000000000005 /* ShelfStateViewModelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShelfStateViewModelTests.swift; sourceTree = "<group>"; };
+		7A3F00010000000000000010 /* DropNestTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = DropNestTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		7A3F00090000000000000001 /* Log.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Log.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -245,6 +265,13 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 		E1F8D6AC2E8F12CC0015238C /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		7A3F00060000000000000002 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -339,6 +366,7 @@
 				11A45C782E34E63100CEB175 /* MediaChecker.swift */,
 				5955950C2E900ED800C66711 /* ApplicationRelauncher.swift */,
 				14288E0B2C6F8EC000B9F80C /* AppIcons.swift */,
+				7A3F00090000000000000001 /* Log.swift */,
 			);
 			path = helpers;
 			sourceTree = "<group>";
@@ -396,6 +424,7 @@
 				112B0EB62E30DD0F00562D6C /* mediaremote-adapter */,
 				14CEF4142C5CAED300855D72 /* App */,
 				E1F8D6AA2E8F12CC0015238C /* DropNestXPCHelper */,
+				7A3F00030000000000000001 /* DropNestTests */,
 				14CEF4132C5CAED300855D72 /* Products */,
 				14D031EC2C689DB70096E6A1 /* Frameworks */,
 			);
@@ -406,6 +435,7 @@
 			children = (
 				14CEF4122C5CAED300855D72 /* DropNest.app */,
 				E1F8D6A02E8F12CC0015238C /* DropNestXPCHelper.xpc */,
+				7A3F00010000000000000010 /* DropNestTests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -657,6 +687,18 @@
 			path = DropNestXPCHelper;
 			sourceTree = "<group>";
 		};
+		7A3F00030000000000000001 /* DropNestTests */ = {
+			isa = PBXGroup;
+			children = (
+				7A3F00010000000000000001 /* ClipboardItemTests.swift */,
+				7A3F00010000000000000002 /* DropNestManagerTests.swift */,
+				7A3F00010000000000000003 /* ShakeGestureDetectorTests.swift */,
+				7A3F00010000000000000004 /* ShelfItemCodableTests.swift */,
+				7A3F00010000000000000005 /* ShelfStateViewModelTests.swift */,
+			);
+			path = DropNestTests;
+			sourceTree = "<group>";
+		};
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
@@ -707,6 +749,24 @@
 			productReference = E1F8D6A02E8F12CC0015238C /* DropNestXPCHelper.xpc */;
 			productType = "com.apple.product-type.xpc-service";
 		};
+		7A3F00040000000000000001 /* DropNestTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 7A3F00050000000000000001 /* Build configuration list for PBXNativeTarget "DropNestTests" */;
+			buildPhases = (
+				7A3F00060000000000000001 /* Sources */,
+				7A3F00060000000000000002 /* Frameworks */,
+				7A3F00060000000000000003 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				7A3F00080000000000000001 /* PBXTargetDependency */,
+			);
+			name = DropNestTests;
+			productName = DropNestTests;
+			productReference = 7A3F00010000000000000010 /* DropNestTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -720,6 +780,10 @@
 					14CEF4112C5CAED300855D72 = {
 						CreatedOnToolsVersion = 15.4;
 						LastSwiftMigration = 1540;
+					};
+					7A3F00040000000000000001 = {
+						CreatedOnToolsVersion = 15.4;
+						TestTargetID = 14CEF4112C5CAED300855D72;
 					};
 				};
 			};
@@ -744,6 +808,7 @@
 			targets = (
 				14CEF4112C5CAED300855D72 /* DropNest */,
 				E1F8D6AF2E8F12CC0015238C /* DropNestXPCHelper */,
+				7A3F00040000000000000001 /* DropNestTests */,
 			);
 		};
 /* End PBXProject section */
@@ -762,6 +827,13 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 		E1F8D6AD2E8F12CC0015238C /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		7A3F00060000000000000003 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -850,6 +922,7 @@
 				D9E7C5F12E8F12CC0015238C /* BrightnessManager.swift in Sources */,
 				D9E7C5F32E8F12CC0015238C /* XPCHelperClient.swift in Sources */,
 				D9E7C5F52E8F12CC0015238C /* DropNestXPCHelperProtocol.swift in Sources */,
+				7A3F000A0000000000000001 /* Log.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -863,6 +936,18 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		7A3F00060000000000000001 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				7A3F00020000000000000001 /* ClipboardItemTests.swift in Sources */,
+				7A3F00020000000000000002 /* DropNestManagerTests.swift in Sources */,
+				7A3F00020000000000000003 /* ShakeGestureDetectorTests.swift in Sources */,
+				7A3F00020000000000000004 /* ShelfItemCodableTests.swift in Sources */,
+				7A3F00020000000000000005 /* ShelfStateViewModelTests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -870,6 +955,11 @@
 			isa = PBXTargetDependency;
 			target = E1F8D6AF2E8F12CC0015238C /* DropNestXPCHelper */;
 			targetProxy = E1F8D6AE2E8F12CC0015238C /* PBXContainerItemProxy */;
+		};
+		7A3F00080000000000000001 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 14CEF4112C5CAED300855D72 /* DropNest */;
+			targetProxy = 7A3F00070000000000000001 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -1155,6 +1245,43 @@
 			};
 			name = Release;
 		};
+		7A3F00050000000000000002 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = "";
+				GENERATE_INFOPLIST_FILE = YES;
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.dropnest.app.DropNestTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_VERSION = 5.0;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/DropNest.app/Contents/MacOS/DropNest";
+			};
+			name = Debug;
+		};
+		7A3F00050000000000000003 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = "";
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				GENERATE_INFOPLIST_FILE = YES;
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.dropnest.app.DropNestTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_VERSION = 5.0;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/DropNest.app/Contents/MacOS/DropNest";
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -1181,6 +1308,15 @@
 			buildConfigurations = (
 				E1F8D6B02E8F12CC0015238C /* Debug */,
 				E1F8D6B12E8F12CC0015238C /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		7A3F00050000000000000001 /* Build configuration list for PBXNativeTarget "DropNestTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				7A3F00050000000000000002 /* Debug */,
+				7A3F00050000000000000003 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

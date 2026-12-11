@@ -33,6 +33,24 @@ jobs:
           xcodebuild -version
           swift --version
 
+      # 单元测试门禁：DropNestTests 为 hosted test（宿主为 DropNest.app）。
+      # 失败即中断，避免坏代码进入 DMG。
+      # 说明：ad-hoc 签名参数与下方 Release 构建保持一致，CI 无开发者账号。
+      # DerivedData 用 build/tests 隔离，避免 Debug 产物被后续 locate 步骤误当成发布包。
+      - name: Run unit tests
+        run: |
+          xcodebuild test \
+            -project DropNest.xcodeproj \
+            -scheme DropNest \
+            -configuration Debug \
+            -derivedDataPath build/tests \
+            -destination 'platform=macOS' \
+            CODE_SIGN_IDENTITY="-" \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_ALLOWED=YES \
+            DEVELOPMENT_TEAM="" \
+            PROVISIONING_PROFILE_SPECIFIER=""
+
       - name: Build app (ad-hoc signed)
         run: |
           xcodebuild \
@@ -51,7 +69,7 @@ jobs:
       - name: Locate .app bundle
         id: locate
         run: |
-          APP_PATH="$(find build/Build/Products -name 'DropNest.app' -type d | head -1)"
+          APP_PATH="$(find build/Build/Products/Release -name 'DropNest.app' -type d | head -1)"
           if [ -z "$APP_PATH" ]; then
             echo "::error::DropNest.app not found in build output"
             exit 1
